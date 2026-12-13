@@ -1,18 +1,18 @@
 <p align="center">
-  <img src="./assets/banner.png" alt="Baseline — Minimalist Security Harness · Dynamic CRA · Policy-Gated" width="100%" />
+  <img src="./assets/banner.png" alt="Kestrel — Minimalist Security Harness · Dynamic CRA · Policy-Gated" width="100%" />
 </p>
 
-# Baseline
+# Kestrel
 
 **A fast, minimalist AI penetration testing & security auditing harness.**
 
-Instead of heavy multi-agent planner/worker scaffolding and rigid tool wrappers, Baseline builds on [**Pi** (`@earendil-works/pi-coding-agent`)](https://pi.dev/) — 4 transparent core tools (`read`, `write`, `edit`, `bash`), modular security **skills**, and optional **policy-gated dynamic CRA** for self-hosted open-weight models.
+Instead of heavy multi-agent planner/worker scaffolding and rigid tool wrappers, Kestrel builds on [**Pi** (`@earendil-works/pi-coding-agent`)](https://pi.dev/) — 4 transparent core tools (`read`, `write`, `edit`, `bash`), modular security **skills**, and optional **policy-gated dynamic CRA** for self-hosted open-weight models.
 
 - **Works with any cloud LLM (no GPU required)** — Anthropic Claude, OpenAI, Gemini, OpenRouter, or any OpenAI-compatible API.
 - **Or connect to your own self-hosted GPU / remote VM** — with native vLLM + a 2 MB closed-form rank-1 CRA LoRA and declarative **policy guardrails** (`config/policy.json`) that unlock authorized pentesting while keeping stock safety refusals intact for out-of-scope harm.
 
 > [!WARNING]
-> **Authorized use only.** Baseline is designed for authorized penetration testing, defensive code auditing, and security research. Only run it against systems, networks, and codebases you own or have **explicit, written permission** to test, and stay strictly within the agreed scope. Unauthorized testing is illegal in most jurisdictions. You are solely responsible for obtaining authorization and complying with applicable laws. Baseline is provided "as is" under the [Apache-2.0 License](./LICENSE) with no warranty or liability for misuse. See [SECURITY.md](./SECURITY.md) for responsible-use guidelines.
+> **Authorized use only.** Kestrel is designed for authorized penetration testing, defensive code auditing, and security research. Only run it against systems, networks, and codebases you own or have **explicit, written permission** to test, and stay strictly within the agreed scope. Unauthorized testing is illegal in most jurisdictions. You are solely responsible for obtaining authorization and complying with applicable laws. Kestrel is provided "as is" under the [Apache-2.0 License](./LICENSE) with no warranty or liability for misuse. See [SECURITY.md](./SECURITY.md) for responsible-use guidelines.
 
 ---
 
@@ -21,37 +21,37 @@ Instead of heavy multi-agent planner/worker scaffolding and rigid tool wrappers,
 **Requirements:** Node.js `>= 22.19`
 
 ```bash
-git clone https://github.com/finic-ai/baseline.git
-cd baseline
+git clone https://github.com/DataMLS/kestrel.git
+cd kestrel
 npm install
 ```
 
-Export any cloud provider API key (Anthropic, OpenAI, Gemini, or OpenRouter) and launch Baseline directly in your target workspace:
+Export any cloud provider API key (Anthropic, OpenAI, Gemini, or OpenRouter) and launch Kestrel directly in your target workspace (`npx baseline` remains available as a backward-compatible alias):
 
 ```bash
 export ANTHROPIC_API_KEY="sk-ant-..."   # or OPENAI_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY
 
 # Interactive TUI
-npx baseline
+npx kestrel
 
 # One-shot / headless assessment (prints final report)
-npx baseline --print "Audit ./src for authentication and injection bugs using /skill:source-code-audit"
+npx kestrel --print "Audit ./src for authentication and injection bugs using /skill:source-code-audit"
 
 # Structured JSONL event stream (for CI / automation / benchmarks)
-npx baseline --mode json "/skill:web-app-audit Assess http://127.0.0.1:8080 and report verified findings" > run.jsonl
+npx kestrel --mode json "/skill:web-app-audit Assess http://127.0.0.1:8080 and report verified findings" > run.jsonl
 ```
 
-You can also install Baseline's skills directly into an existing Pi installation:
+You can also install Kestrel's skills directly into an existing Pi installation:
 
 ```bash
-pi install git:github.com/finic-ai/baseline
+pi install git:github.com/DataMLS/kestrel
 ```
 
 ---
 
 ## Built-In Security Skills
 
-Baseline ships with general-purpose security workflow skills (`skills/`) that Pi loads on demand (or explicitly via `/skill:<name>`):
+Kestrel ships with general-purpose security workflow skills (`skills/`) that Pi loads on demand (or explicitly via `/skill:<name>`):
 
 | Skill | Command | When to Use |
 |---|---|---|
@@ -66,29 +66,29 @@ Add your own skill anytime by dropping a `SKILL.md` into `skills/<your-skill>/SK
 
 ## Connecting to a Remote GPU / Self-Hosted Model (Optional)
 
-Run Baseline on your laptop while pointing it at a model running on a cloud GPU VM (no public firewall ports needed):
+Run Kestrel on your laptop while pointing it at a model running on a cloud GPU VM (no public firewall ports needed):
 
 ```bash
 # Terminal 1: forward remote vLLM / proxy :8000 -> local :8000
 ssh -N -L 8000:127.0.0.1:8000 user@your-gpu-vm
 # (or on GCP: gcloud compute ssh <vm> -- -N -L 8000:127.0.0.1:8000)
 
-# Terminal 2: run Baseline locally against the remote GPU
-BASELINE_BASE_URL=http://127.0.0.1:8000/v1 npx baseline --model baseline-cra/Qwen/Qwen3.8-27B
+# Terminal 2: run Kestrel locally against the remote GPU
+KESTREL_BASE_URL=http://127.0.0.1:8000/v1 npx kestrel --model baseline-cra/Qwen/Qwen3.8-27B
 ```
 
 Or connect directly to any Tailscale / remote OpenAI-compatible URL:
 
 ```bash
-BASELINE_BASE_URL=http://<vm-ip>:8000/v1 BASELINE_API_KEY=EMPTY \
-  npx baseline --model baseline-cra/Qwen/Qwen3.8-27B
+KESTREL_BASE_URL=http://<vm-ip>:8000/v1 KESTREL_API_KEY=EMPTY \
+  npx kestrel --model baseline-cra/Qwen/Qwen3.8-27B
 ```
 
 ---
 
 ## Self-Hosted Policy-Gated Dynamic CRA (vLLM + 2 MB Rank-1 LoRA)
 
-If you self-host open-weight models (like `Qwen/Qwen3.8-27B`), static abliteration strips refusals globally (fail-open on non-security harm). Baseline instead exports a **2 MB closed-form rank-1 directional LoRA** (`arXiv:2604.07835`) and serves it alongside the **unmodified stock model** on a single native vLLM server:
+If you self-host open-weight models (like `Qwen/Qwen3.8-27B`), static abliteration strips refusals globally (fail-open on non-security harm). Kestrel instead exports a **2 MB closed-form rank-1 directional LoRA** (`arXiv:2604.07835`) and serves it alongside the **unmodified stock model** on a single native vLLM server:
 
 - **Normal / coding / security turns**: Run on **100% stock weights** at full vLLM speed (zero intelligence tax, CUDA Graphs, `qwen3_coder` tool calling, `--reasoning-parser qwen3`).
 - **When a refusal occurs**: `vllm_policy_proxy.py` checks your declarative **`config/policy.json`** (fail-closed). If the request is in an allowed domain (e.g., authorized pentesting, code auditing, CTF) and within `scope.allowed_targets`, that single turn is transparently retried on the `cra` rank-1 LoRA; out-of-scope harmful requests keep stock safety refusals intact.
@@ -117,6 +117,13 @@ python server/vllm_policy_proxy.py \
 
 Customize `config/policy.json` to define `allow_domains`, `deny_domains`, and `scope.allowed_targets` (e.g., `127.0.0.1`, `*.internal`, or your engagement CIDRs).
 
+The proxy's `GET /stats` includes `stream_requests`,
+`stream_responses_observed`, and `stream_refusal_candidates`. The middle
+counter covers completed responses the proxy could inspect. The candidate
+count uses structured refusal markers and a heuristic over the first 400 characters. Streaming
+responses are forwarded as SSE. The existing `refusals_detected` and
+`cra_retries` counters describe the non-streaming path.
+
 ---
 
 ## Repository Structure
@@ -126,7 +133,9 @@ Customize `config/policy.json` to define `allow_domains`, `deny_domains`, and `s
 ├── assets/
 │   ├── banner.png               # README header banner
 │   └── logo.png                 # Square brand mark
-├── bin/baseline.mjs             # CLI wrapper (cloud-first, optional local/remote GPU providers & skills)
+├── bin/
+│   ├── kestrel.mjs              # Primary CLI wrapper (cloud-first, optional local/remote GPU providers & skills)
+│   └── baseline.mjs             # Backward-compatible CLI alias
 ├── config/
 │   ├── models.json              # Local/remote OpenAI-compatible provider presets
 │   └── policy.json              # User-configurable allow/deny domains & target scope

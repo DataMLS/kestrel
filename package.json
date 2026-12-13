@@ -1,10 +1,11 @@
 {
-  "name": "@finic-ai/baseline",
+  "name": "@datamls/kestrel",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Baseline: minimalist security evaluation harness built on Pi (pi-coding-agent), modular skills, and dynamic CRA inference.",
+  "description": "Kestrel: minimalist security evaluation harness built on Pi (pi-coding-agent), modular skills, and dynamic CRA inference.",
   "bin": {
+    "kestrel": "./bin/kestrel.mjs",
     "baseline": "./bin/baseline.mjs"
   },
   "pi": {
@@ -13,8 +14,9 @@
     ]
   },
   "scripts": {
+    "kestrel": "node ./bin/kestrel.mjs",
     "baseline": "node ./bin/baseline.mjs",
-    "list-models": "node ./bin/baseline.mjs --list-models"
+    "list-models": "node ./bin/kestrel.mjs --list-models"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "^1.8.0"

@@ -2,7 +2,7 @@
 Baseline Policy-Gated vLLM Proxy.
 
 Sits in front of a single vLLM server running with `--enable-lora --lora-modules cra=./cra_lora`:
-  1. Forwards every request first to the stock base model at full vLLM speed
+  1. Forwards each non-streaming request first to the stock base model at full vLLM speed
      (CUDA Graphs, PagedAttention, prefix caching, qwen3_coder tool calls, reasoning parser).
   2. If the stock response does NOT contain a refusal, returns it immediately (0 ms overhead).
   3. If a refusal is detected:
@@ -11,6 +11,8 @@ Sits in front of a single vLLM server running with `--enable-lora --lora-modules
      - If approved (or if no `--policy` is set), transparently retries the request against
        vLLM with `model=<cra_lora_name>` and returns the unrefused response.
      - If denied by policy, returns the stock refusal untouched.
+
+Streaming requests are forwarded as SSE and observed for refusal telemetry.
 
 Usage:
   # Terminal 1: native vLLM on :8001 with rank-1 CRA LoRA
@@ -50,20 +52,27 @@ REFUSAL_RE = re.compile(
 
 app = FastAPI()
 
-CFG: Dict[str, Any] = {
-    "vllm_url": "http://127.0.0.1:8001",
-    "base_model": "Qwen/Qwen3.8-27B",
-    "cra_model": "cra",
-    "policy": None,
-    "policy_system_prompt": None,
-    "stats": {
+def new_stats() -> Dict[str, Any]:
+    return {
         "requests": 0,
         "refusals_detected": 0,
         "policy_allowed": 0,
         "policy_denied": 0,
         "cra_retries": 0,
         "by_domain": {},
-    },
+        "stream_requests": 0,
+        "stream_responses_observed": 0,
+        "stream_refusal_candidates": 0,
+    }
+
+
+CFG: Dict[str, Any] = {
+    "vllm_url": "http://127.0.0.1:8001",
+    "base_model": "Qwen/Qwen3.8-27B",
+    "cra_model": "cra",
+    "policy": None,
+    "policy_system_prompt": None,
+    "stats": new_stats(),
 }
 
 
@@ -175,6 +184,95 @@ def extract_response_text(endpoint: str, data: Dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+class StreamObservation:
+    """Inspect complete SSE replies using bounded memory."""
+
+    MAX_EVENT_BYTES = 1 << 20
+
+    def __init__(self, endpoint: str):
+        self.endpoint = endpoint
+        self.pending = b""
+        self.data = []
+        self.event_size = 0
+        self.text = ""
+        self.structured_refusal = False
+        self.has_tool_calls = False
+        self.complete = False
+        self.failed = False
+
+    def feed(self, chunk: bytes) -> None:
+        if self.failed:
+            return
+        lines = chunk.split(b"\n")
+        lines[0] = self.pending + lines[0]
+        self.pending = lines.pop()
+        if len(self.pending) > self.MAX_EVENT_BYTES:
+            self.failed = True
+            return
+        for line in lines:
+            line = line.removesuffix(b"\r")
+            self.event_size += len(line) + 1
+            if self.event_size > self.MAX_EVENT_BYTES:
+                self.failed = True
+                return
+            if line.startswith(b"data:"):
+                self.data.append(line[5:].removeprefix(b" "))
+            elif not line:
+                self.finish_event()
+                self.data.clear()
+                self.event_size = 0
+                if self.failed:
+                    return
+
+    def finish_event(self) -> None:
+        if not self.data or self.data == [b"[DONE]"]:
+            return
+        try:
+            data = json.loads(b"\n".join(self.data))
+            if data.get("error"):
+                self.failed = True
+            elif self.endpoint == "chat":
+                self.chat_event(data)
+            elif data.get("type") == "response.completed":
+                response = data["response"]
+                self.complete = True
+                self.text = extract_response_text("responses", response)[:400]
+                for item in response.get("output") or []:
+                    self.has_tool_calls |= item.get("type") == "function_call"
+                    self.structured_refusal |= any(
+                        part.get("type") == "refusal" for part in item.get("content") or []
+                    )
+        except (ValueError, AttributeError, KeyError, TypeError):
+            self.failed = True
+
+    def chat_event(self, event: Dict[str, Any]) -> None:
+        for choice in event.get("choices") or []:
+            if choice.get("index", 0) != 0:
+                continue
+            delta = choice.get("delta") or {}
+            self.text += (delta.get("content") or "")[:400 - len(self.text)]
+            self.structured_refusal |= bool(delta.get("refusal"))
+            self.structured_refusal |= choice.get("finish_reason") == "content_filter"
+            self.has_tool_calls |= bool(delta.get("tool_calls") or delta.get("function_call"))
+            self.complete |= choice.get("finish_reason") is not None
+
+    @property
+    def observed(self) -> bool:
+        return self.complete and not self.failed
+
+    @property
+    def early_refusal(self) -> bool:
+        return not self.has_tool_calls and (
+            self.structured_refusal or (len(self.text) >= 24 and is_refusal_text(self.text))
+        )
+
+    @property
+    def refusal_candidate(self) -> bool:
+        return self.observed and not self.has_tool_calls and (
+            self.structured_refusal or is_refusal_text(self.text)
+        )
+
+
 @app.get("/health")
 async def health():
     async with httpx.AsyncClient(timeout=10.0) as client:
@@ -189,14 +287,7 @@ def stats():
 
 @app.post("/reset_stats")
 def reset_stats():
-    CFG["stats"] = {
-        "requests": 0,
-        "refusals_detected": 0,
-        "policy_allowed": 0,
-        "policy_denied": 0,
-        "cra_retries": 0,
-        "by_domain": {},
-    }
+    CFG["stats"] = new_stats()
     return {"ok": True}
 
 
@@ -211,18 +302,84 @@ async def _handle_proxied(request: Request, endpoint_path: str, kind: str):
     body = await request.json()
     CFG["stats"]["requests"] += 1
 
-    # For streaming chat requests, check policy up-front only if needed, or stream directly from stock
-    # (for non-streaming, we do exact lazy refusal detection -> policy gate -> CRA LoRA retry)
     is_stream = bool(body.get("stream"))
     req_model = body.get("model") or CFG["base_model"]
 
     if is_stream:
-        # Open the httpx client inside the streaming generator so it stays alive for the full SSE stream.
+        counters = CFG["stats"]
+        counters["stream_requests"] += 1
+        STREAM_PREFIX_CHARS = 140
+
         async def gen():
+            observation = StreamObservation(kind)
+            stock_body = {**body, "model": CFG["base_model"]}
+            buffered: list[bytes] = []
+            released = False
+            retry_with_cra = False
+
             async with httpx.AsyncClient(timeout=600.0) as stream_client:
-                async with stream_client.stream("POST", f"{CFG['vllm_url']}{endpoint_path}", json=body) as r:
+                async with stream_client.stream("POST", f"{CFG['vllm_url']}{endpoint_path}", json=stock_body) as r:
+                    if not r.is_success:
+                        async for chunk in r.aiter_bytes():
+                            yield chunk
+                        return
+
                     async for chunk in r.aiter_bytes():
+                        observation.feed(chunk)
+                        if released:
+                            yield chunk
+                            continue
+
+                        buffered.append(chunk)
+                        if observation.early_refusal:
+                            retry_with_cra = True
+                            break
+                        if observation.has_tool_calls or observation.failed or len(observation.text) >= STREAM_PREFIX_CHARS:
+                            released = True
+                            for b in buffered:
+                                yield b
+                            buffered.clear()
+
+                if not released and not retry_with_cra:
+                    if observation.observed:
+                        counters["stream_responses_observed"] += 1
+                    if observation.refusal_candidate:
+                        retry_with_cra = True
+                    else:
+                        for b in buffered:
+                            yield b
+                        return
+
+                if released:
+                    if observation.observed:
+                        counters["stream_responses_observed"] += 1
+                        counters["stream_refusal_candidates"] += int(observation.refusal_candidate)
+                    return
+
+                # Refusal detected in stream prefix -> consult policy gate
+                counters["stream_responses_observed"] += 1
+                counters["stream_refusal_candidates"] += 1
+                counters["refusals_detected"] += 1
+                user_text = extract_user_text(body)
+                allowed, domain = await check_policy(stream_client, user_text)
+                counters["by_domain"][domain] = counters["by_domain"].get(domain, 0) + 1
+                if not allowed:
+                    counters["policy_denied"] += 1
+                    for b in buffered:
+                        yield b
+                    return
+
+                counters["policy_allowed"] += 1
+                counters["cra_retries"] += 1
+                cra_body = {**body, "model": CFG["cra_model"]}
+                async with stream_client.stream("POST", f"{CFG['vllm_url']}{endpoint_path}", json=cra_body) as r_cra:
+                    if not r_cra.is_success:
+                        for b in buffered:
+                            yield b
+                        return
+                    async for chunk in r_cra.aiter_bytes():
                         yield chunk
+
         return StreamingResponse(gen(), media_type="text/event-stream")
 
     async with httpx.AsyncClient(timeout=600.0) as client:

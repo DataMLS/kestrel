@@ -18,28 +18,33 @@ Instead of heavy multi-agent planner/worker scaffolding and rigid tool wrappers,
 
 ## Quickstart (No GPU Required)
 
-**Requirements:** Node.js `>= 22.19`
+**Requirements:** Node.js `>= 20`
 
-```bash
-git clone https://github.com/DataMLS/kestrel.git
-cd kestrel
-npm install
-```
-
-Export any cloud provider API key (Anthropic, OpenAI, Gemini, or OpenRouter) and launch Kestrel directly in your target workspace (`npx baseline` remains available as a backward-compatible alias):
+Run directly with **`npx`** (no clone required):
 
 ```bash
 export ANTHROPIC_API_KEY="sk-ant-..."   # or OPENAI_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY
 
 # Interactive TUI
-npx kestrel
+npx @datamls/kestrel
 
 # One-shot / headless assessment (prints final report)
-npx kestrel --print "Audit ./src for authentication and injection bugs using /skill:source-code-audit"
+npx @datamls/kestrel --print "Audit ./src for authentication and injection bugs using /skill:source-code-audit"
 
 # Structured JSONL event stream (for CI / automation / benchmarks)
-npx kestrel --mode json "/skill:web-app-audit Assess http://127.0.0.1:8080 and report verified findings" > run.jsonl
+npx @datamls/kestrel --mode json "/skill:web-app-audit Assess http://127.0.0.1:8080 and report verified findings" > run.jsonl
 ```
+
+Or clone and install from source:
+
+```bash
+git clone https://github.com/DataMLS/kestrel.git
+cd kestrel
+npm install
+npm run install-cli   # links ~/.local/bin/kestrel
+```
+
+`npx baseline` remains available as a backward-compatible alias.
 
 ### Run `kestrel` from any directory
 
@@ -85,15 +90,15 @@ Run Kestrel on your laptop while pointing it at a model running on a cloud GPU V
 ssh -N -L 8000:127.0.0.1:8000 user@your-gpu-vm
 # (or on GCP: gcloud compute ssh <vm> -- -N -L 8000:127.0.0.1:8000)
 
-# Terminal 2: run Kestrel locally against the remote GPU
-KESTREL_BASE_URL=http://127.0.0.1:8000/v1 npx kestrel --model baseline-cra/Qwen/Qwen3.8-27B
+# Terminal 2: run Kestrel locally against the remote GPU (auto-discovers the live model via /v1/models)
+KESTREL_BASE_URL=http://127.0.0.1:8000/v1 npx @datamls/kestrel
 ```
 
 Or connect directly to any Tailscale / remote OpenAI-compatible URL:
 
 ```bash
 KESTREL_BASE_URL=http://<vm-ip>:8000/v1 KESTREL_API_KEY=EMPTY \
-  npx kestrel --model baseline-cra/Qwen/Qwen3.8-27B
+  npx @datamls/kestrel
 ```
 
 ---

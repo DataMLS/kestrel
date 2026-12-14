@@ -1,6 +1,6 @@
 {
   "name": "@datamls/kestrel",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Kestrel: minimalist security evaluation harness built on Pi (pi-coding-agent), modular skills, and dynamic CRA inference.",
   "publishConfig": {

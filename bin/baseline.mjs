@@ -132,9 +132,9 @@ if (shouldProbeLocal) {
           reasoning: false,
           input: ["text"],
           contextWindow: 32768,
-          maxTokens: 4096,
+          maxTokens: 16384,
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-          samplingParams: { temperature: 0.0 },
+          samplingParams: { temperature: 0.7, top_p: 0.95 },
         };
         prov.models.unshift({
           ...tmpl,

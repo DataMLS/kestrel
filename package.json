@@ -14,6 +14,7 @@
     ]
   },
   "scripts": {
+    "install-cli": "node ./bin/install-cli.mjs",
     "kestrel": "node ./bin/kestrel.mjs",
     "baseline": "node ./bin/baseline.mjs",
     "list-models": "node ./bin/kestrel.mjs --list-models"

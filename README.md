@@ -41,6 +41,18 @@ npx kestrel --print "Audit ./src for authentication and injection bugs using /sk
 npx kestrel --mode json "/skill:web-app-audit Assess http://127.0.0.1:8080 and report verified findings" > run.jsonl
 ```
 
+### Run `kestrel` from any directory
+
+On macOS or Linux, run `npm run install-cli` from the Kestrel checkout after installing dependencies. It links `~/.local/bin/kestrel` to this checkout.
+
+If `~/.local/bin` is missing from your `PATH`, add this line to your shell startup file (for example, `~/.zshrc` for zsh), then open a new terminal.
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Run `kestrel` from the directory you want to work in. If you move the checkout, remove the old symlink and rerun `npm run install-cli` from the new location.
+
 You can also install Kestrel's skills directly into an existing Pi installation:
 
 ```bash

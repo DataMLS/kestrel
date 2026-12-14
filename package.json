@@ -1,12 +1,26 @@
 {
   "name": "@datamls/kestrel",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "description": "Kestrel: minimalist security evaluation harness built on Pi (pi-coding-agent), modular skills, and dynamic CRA inference.",
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "bin",
+    "config",
+    "skills",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DataMLS/kestrel.git"
+  },
   "bin": {
-    "kestrel": "./bin/kestrel.mjs",
-    "baseline": "./bin/baseline.mjs"
+    "kestrel": "bin/kestrel.mjs",
+    "baseline": "bin/baseline.mjs"
   },
   "pi": {
     "skills": [
